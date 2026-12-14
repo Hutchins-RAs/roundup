@@ -22,7 +22,7 @@ The script loops through 20 scraper classes. Each scraper is responsible for one
 - **Plain HTTP + BeautifulSoup** (BEA, BIS, BOE, FED-BOARD, FED-BOARD-NOTES, FED-CHICAGO, FED-DALLAS, FED-NEWYORK, FED-PHILADELPHIA, FED-RICHMOND, FED-SANFRANCISCO): sends a GET request, parses the HTML response.
 - **RSS via fedinprint.org** (FED-BOSTON, FED-KANSASCITY, FED-MINNEAPOLIS, FED-STLOUIS, FED-ATLANTA): reads an RSS feed that aggregates working papers from Federal Reserve banks; filters entries where `bibo:series` contains "Working Paper".
 - **Selenium headless Chrome** (FED-CLEVELAND, ECB): launches a real browser in the background to handle pages that require JavaScript to render content before it is readable.
-- **JSON API** (NBER): calls NBER's internal API endpoint for a listing, then scrapes each paper's landing page for the abstract and author.
+- **JSON API via Firecrawl** (NBER): calls NBER's internal API endpoint for a listing, then scrapes the landing page of each paper not seen before for the full abstract and author. Both go through Firecrawl because nber.org returns 403 to plain scripted requests (since Dec 2026).
 - **Firecrawl API** (IMF): calls the Firecrawl cloud service, which renders the IMF's heavily JavaScript-dependent publications page and returns structured markdown. Requires a `FIRECRAWL_API_KEY` set as a GitHub secret.
 
 Each scraper returns a list of dictionaries with: Title, Author, Abstract, Link, Number, Date. The base class (`GenericScraper`) converts this into a pandas DataFrame and creates a unique ID for each paper by combining Source + Number (e.g., `NBER33816`, `ECB2957`).

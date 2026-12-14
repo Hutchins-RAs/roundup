@@ -16,19 +16,21 @@ import html
 import json
 import os
 import re
+import time
 
 from bs4 import BeautifulSoup
 
 from ..generic_scraper import GenericScraper
 # from src.scraper.external_requests import request_json, request_soup  # nber.org blocks plain requests since 12/08/2026
 # import requests  # nber.org blocks plain requests since 12/08/2026
-# import time  # nber.org blocks plain requests since 12/08/2026
 
 _LISTING_URL = (
     'https://www.nber.org/api/v1/working_page_listing/contentType/'
     'working_paper/_/_/search?page=1&perPage=50'
 )
 _WP_IDS_FILEPATH = 'data/wp_ids.txt'
+# Seconds to wait before each attempt at a paper's landing page
+_RETRY_WAITS = (2, 20, 60)
 
 
 class NBERScraper(GenericScraper):
@@ -69,19 +71,34 @@ class NBERScraper(GenericScraper):
         data = []
         for entry in entries:
             if f'NBER{entry["Number"]}' not in seen:
-                try:
-                    page = self._fetch_raw(app, entry['Link'])
-                    abstract, author = self.parse_landing_page(page)
-                    if abstract:
-                        entry['Abstract'] = abstract
-                    if author:
-                        entry['Author'] = author
-                except Exception as e:
-                    print(f'[NBER] landing page failed for {entry["Link"]}, '
-                          f'using listing abstract: {e}')
+                self._add_landing_page_details(app, entry)
             data.append(entry)
 
         return data
+
+    def _add_landing_page_details(self, app, entry: dict):
+        '''
+        Replaces the listing's short abstract and author list with the ones
+        from the paper's landing page. On 12/14/2026, 30 of 38 landing pages
+        failed when requested back to back, so this pauses between requests
+        and retries with longer waits (Firecrawl limits requests per minute).
+        Keeps the listing values if every attempt fails.
+        '''
+        for attempt, wait in enumerate(_RETRY_WAITS):
+            time.sleep(wait)
+            try:
+                page = self._fetch_raw(app, entry['Link'])
+                abstract, author = self.parse_landing_page(page)
+                if not abstract:
+                    raise Exception('no abstract found on landing page')
+                entry['Abstract'] = abstract
+                if author:
+                    entry['Author'] = author
+                return
+            except Exception as e:
+                print(f'[NBER] landing page attempt {attempt + 1} of '
+                      f'{len(_RETRY_WAITS)} failed for {entry["Link"]}: {e}')
+        print(f'[NBER] using listing abstract for {entry["Link"]}')
 
     @staticmethod
     def _fetch_raw(app, url: str) -> str:
